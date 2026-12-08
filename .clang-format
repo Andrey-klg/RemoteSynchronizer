@@ -1,0 +1,40 @@
+BasedOnStyle: LLVM
+Language: Cpp
+IndentWidth: 4
+ContinuationIndentWidth: 8
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 160
+BreakBeforeBraces: Attach
+BreakConstructorInitializers: BeforeColon
+ConstructorInitializerIndentWidth: 8
+PackConstructorInitializers: NextLine
+PointerAlignment: Right
+ReferenceAlignment: Pointer
+DerivePointerAlignment: false
+AccessModifierOffset: -4
+IndentAccessModifiers: false
+NamespaceIndentation: None
+FixNamespaceComments: false
+SeparateDefinitionBlocks: Always
+EmptyLineBeforeAccessModifier: Always
+SortIncludes: Never
+IncludeBlocks: Preserve
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortBlocksOnASingleLine: Always
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: false
+AllowShortLambdasOnASingleLine: None
+InsertBraces: true
+BinPackArguments: true
+BinPackParameters: true
+BreakBeforeBinaryOperators: None
+AlignAfterOpenBracket: Align
+AlignOperands: Align
+MaxEmptyLinesToKeep: 2
+IndentPPDirectives: None
+StatementAttributeLikeMacros:
+  - Q_EMIT
+StatementMacros:
+  - Q_OBJECT
+  - Q_UNUSED

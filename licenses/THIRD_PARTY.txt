@@ -1,0 +1,23 @@
+MyDataSychronizer uses dynamically linked Qt 5.15.2 libraries and Qt plugins.
+Qt is copyright The Qt Company Ltd. and other contributors.
+Qt modules in this package are available under the GNU LGPL version 3
+and applicable additional terms. License texts are included alongside this file.
+The Qt libraries can be replaced with compatible builds; application source
+and build instructions are included in this archive.
+
+Qt 5.15.2 source distribution:
+https://download.qt.io/archive/qt/5.15/5.15.2/single/
+Qt licensing and third-party component notices:
+https://doc.qt.io/archives/qt-5.15/licensing.html
+https://doc.qt.io/archives/qt-5.15/licenses-used-in-qt.html
+
+The binary also includes MinGW GCC 7.3.0 runtime libraries:
+libgcc_s_seh-1.dll, libstdc++-6.dll, libwinpthread-1.dll.
+GCC runtime libraries are subject to GPLv3 with the GCC Runtime Library
+Exception where applicable; MinGW-w64 runtime components have their respective
+licenses. Upstream source and license references:
+https://gcc.gnu.org/releases.html
+https://www.gnu.org/licenses/gcc-exception-3.1.html
+https://www.mingw-w64.org/
+
+GitKraken assets and source code are not included.
