@@ -1,9 +1,9 @@
-RemoteSychronizer 1.0 — клиент-серверная синхронизация файлов
+SynchronizeRU 1.0 — клиент-серверная синхронизация файлов
 C++17 / Qt Widgets / Qt 5.15.2
 
 ЗАПУСК ГОТОВОЙ WINDOWS-СБОРКИ
 
-Распакуйте архив целиком. Запустите bin/RemoteSychronizer.exe. DLL и подкаталоги из bin
+Распакуйте архив целиком. Запустите bin/SynchronizeRU.exe. DLL и подкаталоги из bin
 должны находиться рядом с программой. Устанавливать Qt для запуска не нужно.
 Сборка: Windows x64, Qt 5.15.2, MinGW GCC 7.3.0.
 
@@ -160,7 +160,7 @@ junction. Служебные каталоги с префиксом .qtsync- и�
 
 СБОРКА В QT CREATOR — РЕКОМЕНДУЕМЫЙ СПОСОБ
 
-Откройте RemoteSychronizer.pro, выберите Desktop Kit Qt 5.15.2 (MinGW или MSVC),
+Откройте SynchronizeRU.pro, выберите Desktop Kit Qt 5.15.2 (MinGW или MSVC),
 соберите Release и запустите. Дополнительные библиотеки не требуются:
 используются Qt Core, Gui, Widgets и Network.
 
@@ -168,7 +168,7 @@ junction. Служебные каталоги с префиксом .qtsync- и�
 
   mkdir build
   cd build
-  <путь к Qt 5.15.2>/bin/qmake ../RemoteSychronizer.pro CONFIG+=release CONFIG-=debug
+  <путь к Qt 5.15.2>/bin/qmake ../SynchronizeRU.pro CONFIG+=release CONFIG-=debug
   mingw32-make -j4
 
 Для MSVC используйте терминал разработчика соответствующей архитектуры,
@@ -176,7 +176,7 @@ qmake из MSVC-сборки Qt и nmake вместо mingw32-make.
 
 Для развёртывания на другом Windows-ПК из терминала того же Kit:
 
-  windeployqt --release --compiler-runtime release/RemoteSychronizer.exe
+  windeployqt --release --compiler-runtime release/SynchronizeRU.exe
 
 Также предоставлен CMakeLists.txt для стандартного установленного Qt Kit:
 
@@ -188,11 +188,11 @@ qmake из MSVC-сборки Qt и nmake вместо mingw32-make.
 
 ЗАПУСК БЕЗ GUI
 
-Пароль можно передать через переменную окружения DATASYNC_PASSWORD
-Для сервера CLI укажите непустой пароль через DATASYNC_PASSWORD или --password.
+Пароль можно передать через переменную окружения QTSYNC_PASSWORD.
+Для сервера CLI укажите непустой пароль через QTSYNC_PASSWORD или --password.
 
-  RemoteSychronizer.exe --headless-server --host 0.0.0.0 --port 45454 --share D:/Data --id my-server
-  RemoteSychronizer.exe --headless-client --host 192.168.1.10 --port 45454 --destination D:/Mirror
+  SynchronizeRU.exe --headless-server --host 0.0.0.0 --port 45454 --share D:/Data --id my-server
+  SynchronizeRU.exe --headless-client --host 192.168.1.10 --port 45454 --destination D:/Mirror
 
 На клиенте CLI по умолчанию выводится список удалений и запрос Continue? [y/N].
 Только y или Y разрешает продолжение. --delete-policy cancel всегда отменяет
@@ -201,3 +201,46 @@ qmake из MSVC-сборки Qt и nmake вместо mingw32-make.
 Код выхода: 0 — успех, 1 — ошибка, 2 — отмена из-за удалений.
 --share можно повторять. --id должен оставаться постоянным между запусками
 для сохранения связи с историей. Без --id используется сохранённый UUID.
+
+СОСТОЯНИЕ И СТРУКТУРА ПРОЕКТА
+
+По умолчанию состояние клиента находится в AppLocalDataLocation Qt:
+на Windows обычно %LOCALAPPDATA%/QtSyncProject/QtSync/state/.
+Переменная QTSYNC_DATA_DIR позволяет задать свой каталог состояния.
+Настройки интерфейса и сети хранятся через QSettings.
+
+src/core.*    — модели, SHA-256, пространства ресурсов, план, корзина, история.
+src/wire.*    — TCP framing и валидация JSON.
+src/engine.*  — сервер, клиент, авторизация, передача, наблюдение за изменениями.
+src/window.*  — оформление, окна режимов, настройки, подтверждение, трей.
+src/main.cpp  — выбор режима, запуск GUI / CLI.
+bin/          — переносимая Windows x64 сборка и библиотеки времени выполнения.
+licenses/     — сведения и лицензии сторонних компонентов.
+
+Готовый EXE собран из текущих исходников через qmake Qt 5.15.2.
+CMakeLists.txt включён для сборки в установленном Qt Kit.
+Тесты в этот комплект не включены и при подготовке сборки не запускались.
+Для совместимости используются прежние внутренние имена настроек, состояния
+и переменных окружения QTSYNC_PASSWORD / QTSYNC_DATA_DIR.
+
+Документация Qt, использованная при разработке:
+https://doc.qt.io/archives/qt-5.15/qfilesystemwatcher.html
+https://doc.qt.io/archives/qt-5.15/qsavefile.html
+https://doc.qt.io/archives/qt-5.15/qtcpsocket.html
+
+В режиме сервера всплывающие уведомления об изменениях файлов отключены;
+индикатор состояния, журнал событий и уведомления об ошибках сохраняются.
+При самостоятельной сборке имя выходного файла — SynchronizeRU.exe.
+В готовом Windows-комплекте он называется SynchronizeRU.exe.
+
+СПИСОК ФАЙЛОВ
+По умолчанию видны только изменения. Чекбокс «Показать полный список»
+включает все объекты и изначально выключен при каждом запуске.
+На клиенте показаны различия между клиентом и сервером. На сервере —
+изменения с момента запуска сервера или последнего завершённого сеанса обмена.
+Переключение списка не меняет состав синхронизируемых ресурсов.
+
+Кнопка «Синхронизировать» доступна только при активном авторизованном
+подключении, завершённом сравнении файлов и наличии изменений. Она блокируется
+при проверке файлов, обмене данными, ожидании подтверждения удаления,
+ошибке сравнения и потере связи. При совпадении файлов кнопка неактивна.

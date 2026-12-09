@@ -24,6 +24,8 @@ private:
     void createViewer();
     void createTray();
     void bind();
+    void updateFileList();
+    void updateSyncButton();
 
     void setMode(const int index);
     void connectionSettings();
@@ -71,6 +73,9 @@ private:
     QCheckBox *showPasswordBox_;
 
     QTreeWidget *files_;
+    QCheckBox *showAllFilesBox_;
+    QVariantList fileEntries_;
+    bool serverFileList_ = false;
     QPlainTextEdit *journal_;
     QProgressBar *progressBar_;
     QSystemTrayIcon *tray_;
@@ -80,6 +85,7 @@ private:
     bool busy_ = false;
     bool quitting_ = false;
     bool dirty_ = false;
+    bool engineReady_ = false;
 
     QString serverAddress_;
     QString clientHost_;

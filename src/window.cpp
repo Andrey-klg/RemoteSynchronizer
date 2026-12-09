@@ -133,11 +133,11 @@ MainWindow::MainWindow(const bool serverMode, QWidget *parent) : QMainWindow(par
     bind();
 
     navigation_->setCurrentRow(serverMode ? 0 : 1);
-    appendLog("RemoteSychronizer готов к работе. Сравнение файлов: SHA-256.");
+    appendLog("SynchronizeRU готов к работе. Сравнение файлов: SHA-256.");
 }
 
 void MainWindow::createViewer() {
-    setWindowTitle("RemoteSychronizer — синхронизация файлов");
+    setWindowTitle("SynchronizeRU — синхронизация файлов");
     resize(1260, 1020);
     setMinimumSize(1050, 750);
 
@@ -155,8 +155,8 @@ void MainWindow::createViewer() {
     QVBoxLayout *navigationLayout = new QVBoxLayout(sidePanel);
     navigationLayout->setContentsMargins(18, 30, 18, 22);
     navigationLayout->setSpacing(14);
-    navigationLayout->addWidget(label("◈  RemoteSychronizer", "brand"));
-    navigationLayout->addWidget(label("КОНТРОЛЬ СИНХРОННОСТИ ФАЙЛОВ", "eyebrow"));
+    navigationLayout->addWidget(label("◈  SynchronizeRU", "brand"));
+    navigationLayout->addWidget(label("ФАЙЛЫ В ОДНОМ РИТМЕ", "eyebrow"));
     navigationLayout->addSpacing(25);
     navigationLayout->addWidget(label("РАБОЧИЙ РЕЖИМ", "muted"));
     navigation_ = new QListWidget;
@@ -304,6 +304,9 @@ void MainWindow::createViewer() {
 
     QHBoxLayout *fileHeaderLayout = new QHBoxLayout;
     fileHeaderLayout->addWidget(label("Состояние файлов", "section"), 1);
+    showAllFilesBox_ = new QCheckBox("Показать полный список");
+    showAllFilesBox_->setChecked(false);
+    fileHeaderLayout->addWidget(showAllFilesBox_);
     counter_ = label("0 объектов", "muted");
     fileHeaderLayout->addWidget(counter_);
     fileLayout->addLayout(fileHeaderLayout);
@@ -357,7 +360,7 @@ void MainWindow::createTray() {
     tray_ = new QSystemTrayIcon(makeIcon(QColor("#8e78cf")), this);
     setWindowIcon(tray_->icon());
     QMenu *menu = new QMenu(this);
-    menu->addAction("Открыть RemoteSychronizer", this, [this] {
+    menu->addAction("Открыть SynchronizeRU", this, [this] {
         showNormal();
         activateWindow();
         raise();
@@ -371,7 +374,7 @@ void MainWindow::createTray() {
         close();
     });
     tray_->setContextMenu(menu);
-    tray_->setToolTip("RemoteSychronizer");
+    tray_->setToolTip("SynchronizeRU");
     if (QSystemTrayIcon::isSystemTrayAvailable()) { tray_->show(); }
     connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
         if (r == QSystemTrayIcon::DoubleClick || r == QSystemTrayIcon::Trigger) {
@@ -383,6 +386,9 @@ void MainWindow::createTray() {
 }
 
 void MainWindow::bind() {
+    connect(showAllFilesBox_, &QCheckBox::toggled, this, [this](const bool) {
+        updateFileList();
+    });
     connect(exitButton_, &QPushButton::clicked, this, [this] {
         quitting_ = true;
         close();
@@ -393,7 +399,8 @@ void MainWindow::bind() {
     connect(connectButton_, &QPushButton::clicked, this, &MainWindow::toggleClient);
     connect(syncButton_, &QPushButton::clicked, this, [this] {
         busy_ = true;
-        syncButton_->setEnabled(false);
+        engineReady_ = false;
+        updateSyncButton();
         connectButton_->setEnabled(false);
         QMetaObject::invokeMethod(engine_, &Engine::synchronize, Qt::QueuedConnection);
     });
@@ -426,12 +433,13 @@ void MainWindow::bind() {
 
     connect(engine_, &Engine::log, this, &MainWindow::appendLog);
     connect(engine_, &Engine::error, this, [this](const QString &s) {
+        engineReady_ = false;
         appendLog("Ошибка: " + s);
         activity_->setText(s);
         setIndicator("●  Ошибка", "#f49ba6");
         busy_ = false;
         connectButton_->setEnabled(true);
-        syncButton_->setEnabled(connected_);
+        updateSyncButton();
         serverButton_->setEnabled(true);
         navigation_->setEnabled(!running_ && !connected_);
         settingsButton_->setEnabled(!running_ && !connected_);
@@ -475,6 +483,7 @@ void MainWindow::bind() {
         chooseDestination_->setEnabled(!on);
         passwordInput_->setEnabled(!on);
         if (!on) {
+            engineReady_ = false;
             busy_ = false;
             syncButton_->setEnabled(false);
             setIndicator("○  Не подключено", "#a9b5cb");
@@ -484,6 +493,8 @@ void MainWindow::bind() {
         }
     });
     connect(engine_, &Engine::clientConnecting, this, [this] {
+        engineReady_ = false;
+        updateSyncButton();
         navigation_->setEnabled(false);
         settingsButton_->setEnabled(false);
         connectButton_->setEnabled(false);
@@ -491,35 +502,23 @@ void MainWindow::bind() {
         chooseDestination_->setEnabled(false);
         passwordInput_->setEnabled(false);
     });
+    connect(engine_, &Engine::syncReadyChanged, this, [this](const bool ready) {
+        engineReady_ = ready;
+        updateSyncButton();
+    });
     connect(engine_, &Engine::inventory, this, [this](const QVariantList &entries, bool needsSync) {
-        files_->clear();
-        int changedCount = 0;
-        for (const auto &v : entries) {
-            QVariantMap m = v.toMap();
-            QTreeWidgetItem *i = new QTreeWidgetItem(files_);
-            i->setText(0, (m["dir"].toBool() ? "▸  " : "    ") + m["path"].toString());
-            i->setText(1, m["dir"].toBool() ? "—" : QLocale().formattedDataSize(m["size"].toLongLong()));
-            i->setText(2, m["state"].toString());
-            i->setForeground(2, QColor(m["same"].toBool() ? "#70ddc8" : "#e9bd7a"));
-            if (!m["same"].toBool()) { ++changedCount; }
-        }
+        fileEntries_ = entries;
+        serverFileList_ = false;
+        updateFileList();
         dirty_ = needsSync;
-        counter_->setText(QStringLiteral("Объектов: %1  •  различий: %2").arg(entries.size()).arg(changedCount));
         setIndicator(dirty_ ? "●  Есть изменения" : "●  Синхронизировано", dirty_ ? "#e9bd7a" : "#70ddc8");
-        syncButton_->setEnabled(connected_ && !busy_);
+        updateSyncButton();
         if (!busy_) { activity_->setText(dirty_ ? "Обнаружены различия. Готово к синхронизации." : "Файлы на клиенте и сервере совпадают."); }
     });
     connect(engine_, &Engine::serverInventory, this, [this](const QVariantList &entries) {
-        files_->clear();
-        counter_->setText(QStringLiteral("Объектов: %1").arg(entries.size()));
-        for (const auto &v : entries) {
-            QVariantMap m = v.toMap();
-            QTreeWidgetItem *i = new QTreeWidgetItem(files_);
-            i->setText(0, (m["dir"].toBool() ? "▸  " : "    ") + m["path"].toString());
-            i->setText(1, m["dir"].toBool() ? "—" : QLocale().formattedDataSize(m["size"].toLongLong()));
-            i->setText(2, "Доступен клиентам");
-            i->setForeground(2, QColor("#a89ae9"));
-        }
+        fileEntries_ = entries;
+        serverFileList_ = true;
+        updateFileList();
     });
     connect(engine_, &Engine::progress, this, [this](qint64 bytes, int done, int total) {
         progressBar_->setValue(total ? done * 100 / total : 100);
@@ -527,7 +526,7 @@ void MainWindow::bind() {
     });
     connect(engine_, &Engine::syncFinished, this, [this](bool ok) {
         busy_ = false;
-        syncButton_->setEnabled(connected_);
+        updateSyncButton();
         connectButton_->setEnabled(true);
         if (ok) {
             progressBar_->setValue(100);
@@ -538,8 +537,34 @@ void MainWindow::bind() {
     connect(engine_, &Engine::changed, this, [this](const QString &s) {
         appendLog(s);
         if (running_) { setIndicator("●  Файлы изменены", "#e9bd7a"); }
-        notify(s);
+        if (navigation_->currentRow() == 1) { notify(s); }
     });
+}
+
+void MainWindow::updateSyncButton() {
+    syncButton_->setEnabled(connected_ && engineReady_ && !busy_ && !running_ && navigation_->currentRow() == 1);
+}
+
+void MainWindow::updateFileList() {
+    files_->clear();
+    int changedCount = 0;
+    int visibleCount = 0;
+
+    for (const QVariant &value : fileEntries_) {
+        const QVariantMap entry = value.toMap();
+        const bool same = entry.value("same").toBool();
+        if (!same) { ++changedCount; }
+        if (same && !showAllFilesBox_->isChecked()) { continue; }
+
+        QTreeWidgetItem *item = new QTreeWidgetItem(files_);
+        item->setText(0, (entry.value("dir").toBool() ? "▸  " : "    ") + entry.value("path").toString());
+        item->setText(1, entry.value("dir").toBool() ? "—" : QLocale().formattedDataSize(entry.value("size").toLongLong()));
+        item->setText(2, entry.value("state").toString());
+        item->setForeground(2, QColor(!same ? "#e9bd7a" : (serverFileList_ ? "#a89ae9" : "#70ddc8")));
+        ++visibleCount;
+    }
+
+    counter_->setText(QStringLiteral("Показано: %1 / %2  •  изменений: %3").arg(visibleCount).arg(fileEntries_.size()).arg(changedCount));
 }
 
 MainWindow::~MainWindow() {
@@ -556,6 +581,8 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::setMode(const int index) {
+    fileEntries_.clear();
+    updateFileList();
     pages_->setCurrentIndex(index);
     title_->setText(index == 0 ? "Сервер синхронизации" : "Клиент синхронизации");
     subtitle_->setText(index == 0 ? "Выберите ресурсы и предоставьте доступ вашей команде."
@@ -709,7 +736,7 @@ void MainWindow::setIndicator(const QString &text, const QString &color) {
     badge_->setStyleSheet(
             QString("color:%1;background:#252e3d;border:1px solid #3b465b;border-radius:14px;padding:8px 13px;font-size:11px;font-weight:600;").arg(color));
     tray_->setIcon(makeIcon(QColor(color)));
-    tray_->setToolTip("RemoteSychronizer — " + text);
+    tray_->setToolTip("SynchronizeRU — " + text);
 }
 
 QIcon MainWindow::makeIcon(const QColor &color) const {
@@ -740,7 +767,7 @@ void MainWindow::appendLog(const QString &s) {
 }
 
 void MainWindow::notify(const QString &s) {
-    if (tray_->isVisible()) { tray_->showMessage("RemoteSychronizer", s, QSystemTrayIcon::Information, 5000); }
+    if (tray_->isVisible()) { tray_->showMessage("SynchronizeRU", s, QSystemTrayIcon::Information, 5000); }
 }
 
 void MainWindow::closeEvent(QCloseEvent *e) {

@@ -40,9 +40,11 @@ void Engine::bind() {
     connect(poll_, &QTimer::timeout, this, &Engine::refresh);
     connect(debounce_, &QTimer::timeout, this, &Engine::refresh);
     connect(watcher_, &QFileSystemWatcher::fileChanged, this, [this] {
+        invalidateComparison();
         debounce_->start();
     });
     connect(watcher_, &QFileSystemWatcher::directoryChanged, this, [this] {
+        invalidateComparison();
         debounce_->start();
     });
 }
@@ -58,6 +60,7 @@ void Engine::startServer(const QString &address, const int port, const QString &
         if (pwd.isEmpty()) { throw Error("Пароль сервера не должен быть пустым"); }
         exports_ = makeShares(paths);
         serverManifest_ = scan(exports_);
+        serverDisplayBaseline_ = serverManifest_;
         QStringList pathsForId;
         for (const auto &s : exports_) {
             pathsForId.append(s.path);
@@ -191,6 +194,8 @@ void Engine::serverMessage(Peer *peer, const QJsonObject &message) {
         if (type == "end") {
             if (peer->transfer) { throw Error("Передача файла ещё не завершена"); }
             QJsonObject done = snapshot("done");
+            serverDisplayBaseline_ = serverManifest_;
+            updateServerInventory();
             owner_ = nullptr;
             peer->wire->send(done);
             for (Peer *other : peers_) {
@@ -329,6 +334,7 @@ void Engine::connectClient(const QString &host, const int port, const QString &p
         connect(client_, &QTcpSocket::disconnected, this, [this] {
             const bool interrupted = syncing_;
             authorized_ = false;
+            invalidateComparison();
             syncing_ = false;
             awaitingConfirmation_ = false;
             refreshPending_ = false;
@@ -353,6 +359,8 @@ void Engine::connectClient(const QString &host, const int port, const QString &p
 
 void Engine::disconnectClient() {
     authorized_ = false;
+    hasChanges_ = false;
+    invalidateComparison();
     syncing_ = false;
     awaitingConfirmation_ = false;
     refreshPending_ = false;
@@ -404,6 +412,7 @@ void Engine::clientMessage(const QJsonObject &message) {
         }
         if (!authorized_) { throw Error("Авторизация не выполнена"); }
         if (type == "changed") {
+            invalidateComparison();
             if (!syncing_ && !refreshPending_) {
                 refreshPending_ = true;
                 channel_->send(command("manifest"));
@@ -411,6 +420,7 @@ void Engine::clientMessage(const QJsonObject &message) {
             return;
         }
         if (type == "manifest" || type == "snapshot" || type == "done") {
+            invalidateComparison();
             remoteShares_ = sharesFromJson(message["shares"].toArray());
             localShares_ = clientShares(remoteShares_, destination_);
             const Manifest currentRemote = entriesFromJson(message["entries"].toArray());
@@ -434,12 +444,19 @@ void Engine::clientMessage(const QJsonObject &message) {
                 finishing_ = false;
                 actions_.clear();
                 updateInventory();
+                comparisonReady_ = true;
+                updateSyncReadiness();
                 Q_EMIT status("Синхронизировано");
                 Q_EMIT log(QStringLiteral("Синхронизация завершена. Передано байт: %1").arg(transferred_));
                 Q_EMIT syncFinished(true);
                 return;
             }
             updateInventory();
+            if (type == "manifest") {
+                plan(localManifest_, remoteManifest_, baseline_);
+                comparisonReady_ = true;
+                updateSyncReadiness();
+            }
             if (type == "snapshot") {
                 if (!syncing_) { throw Error("Неожиданный ответ сервера"); }
                 const Plan syncPlan = plan(localManifest_, remoteManifest_, baseline_);
@@ -463,6 +480,8 @@ void Engine::clientMessage(const QJsonObject &message) {
             actions_.clear();
             Q_EMIT status("Синхронизация отменена; файлы не изменены");
             Q_EMIT syncFinished(false);
+            invalidateComparison();
+            refresh();
             return;
         }
         if (!syncing_ || awaitingConfirmation_ || finishing_ || actionIndex_ >= actions_.size()) { throw Error("Неожиданное сообщение протокола"); }
@@ -497,11 +516,14 @@ void Engine::clientMessage(const QJsonObject &message) {
 }
 
 void Engine::synchronize() {
-    if (!authorized_ || syncing_ || refreshPending_) {
-        Q_EMIT error("Дождитесь подключения и загрузки списка файлов");
+    if (!syncReady_) {
+        Q_EMIT status("Дождитесь готовности к синхронизации");
+        Q_EMIT syncFinished(false);
+        updateSyncReadiness();
         return;
     }
     syncing_ = true;
+    invalidateComparison();
     finishing_ = false;
     Q_EMIT status("Сравнение файлов…");
     channel_->send(command("begin"));
@@ -633,6 +655,7 @@ void Engine::refresh() {
             watchPaths(exports_);
         }
         if (authorized_ && !syncing_ && !refreshPending_) {
+            invalidateComparison();
             Manifest m = scan(localShares_);
             if (m != localManifest_) {
                 localManifest_ = m;
@@ -643,7 +666,10 @@ void Engine::refresh() {
             refreshPending_ = true;
             channel_->send(command("manifest"));
         }
-    } catch (const std::exception &e) { Q_EMIT error(QString::fromUtf8(e.what())); }
+    } catch (const std::exception &e) {
+        invalidateComparison();
+        Q_EMIT error(QString::fromUtf8(e.what()));
+    }
 }
 
 void Engine::updateInventory() {
@@ -655,28 +681,58 @@ void Engine::updateInventory() {
     for (const auto &k : remoteManifest_.keys()) {
         keys.insert(k);
     }
+    for (const QString &path : baseline_.keys()) {
+        keys.insert(path);
+    }
     QStringList sorted = keys.values();
     sorted.sort();
     bool dirty = false;
     for (const auto &k : sorted) {
         Entry l = localManifest_.value(k), r = remoteManifest_.value(k);
+        const Entry displayEntry = localManifest_.contains(k) ? l : (remoteManifest_.contains(k) ? r : baseline_.value(k));
         const bool same = localManifest_.contains(k) && remoteManifest_.contains(k) && l == r;
         dirty |= !same;
         QString state = same ? QStringLiteral("Совпадает") : QStringLiteral("Изменён / новый");
         if (!same && baseline_.contains(k) && (!localManifest_.contains(k) || !remoteManifest_.contains(k))) { state = "Удалён — требуется подтверждение"; }
         list.append(QVariantMap{{"path", k},
-                                {"dir", localManifest_.contains(k) ? l.dir : r.dir},
-                                {"size", remoteManifest_.contains(k) ? r.size : l.size},
+                                {"dir", displayEntry.dir},
+                                {"size", displayEntry.size},
                                 {"state", state},
                                 {"same", same}});
     }
+    hasChanges_ = dirty;
     Q_EMIT inventory(list, dirty);
 }
 
 void Engine::updateServerInventory() {
     QVariantList list;
-    for (auto i = serverManifest_.begin(); i != serverManifest_.end(); ++i) {
-        list.append(QVariantMap{{"path", i.key()}, {"dir", i->dir}, {"size", i->size}, {"state", "Доступен клиентам"}, {"same", true}});
+    QSet<QString> paths;
+    for (const QString &path : serverManifest_.keys()) { paths.insert(path); }
+    for (const QString &path : serverDisplayBaseline_.keys()) { paths.insert(path); }
+    QStringList sorted = paths.values();
+    sorted.sort();
+
+    for (const QString &path : sorted) {
+        const bool exists = serverManifest_.contains(path);
+        const bool existed = serverDisplayBaseline_.contains(path);
+        const Entry entry = exists ? serverManifest_.value(path) : serverDisplayBaseline_.value(path);
+        const bool same = exists && existed && entry == serverDisplayBaseline_.value(path);
+        const QString state = !exists ? QStringLiteral("Удалён на сервере")
+                                     : (same ? QStringLiteral("Доступен клиентам") : QStringLiteral("Изменён / новый на сервере"));
+        list.append(QVariantMap{{"path", path}, {"dir", entry.dir}, {"size", entry.size}, {"state", state}, {"same", same}});
     }
+
     Q_EMIT serverInventory(list);
+}
+
+void Engine::invalidateComparison() {
+    comparisonReady_ = false;
+    updateSyncReadiness();
+}
+
+void Engine::updateSyncReadiness() {
+    const bool ready = authorized_ && client_ && client_->state() == QAbstractSocket::ConnectedState && comparisonReady_ && hasChanges_ &&
+                       !syncing_ && !refreshPending_ && !awaitingConfirmation_ && !finishing_;
+    syncReady_ = ready;
+    Q_EMIT syncReadyChanged(ready);
 }

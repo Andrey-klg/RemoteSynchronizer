@@ -1,21 +1,21 @@
 cmake_minimum_required(VERSION 3.16)
-project(RemoteSychronizer VERSION 1.0 LANGUAGES CXX)
+project(SynchronizeRU VERSION 1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt5 5.15.2 REQUIRED COMPONENTS Core Widgets Network)
-add_executable(RemoteSychronizer WIN32 src/main.cpp src/core.cpp src/wire.cpp src/engine.cpp src/window.cpp
+add_executable(SynchronizeRU WIN32 src/main.cpp src/core.cpp src/wire.cpp src/engine.cpp src/window.cpp
     src/core.h src/wire.h src/engine.h src/window.h)
 
 if(WIN32)
     enable_language(RC)
-    target_sources(RemoteSychronizer PRIVATE resources/application.rc)
+    target_sources(SynchronizeRU PRIVATE resources/application.rc)
     set_property(SOURCE resources/application.rc APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 endif()
-target_link_libraries(RemoteSychronizer PRIVATE Qt5::Core Qt5::Widgets Qt5::Network)
+target_link_libraries(SynchronizeRU PRIVATE Qt5::Core Qt5::Widgets Qt5::Network)
 if(MSVC)
-    target_compile_options(RemoteSychronizer PRIVATE /utf-8 /W4)
+    target_compile_options(SynchronizeRU PRIVATE /utf-8 /W4)
 else()
-    target_compile_options(RemoteSychronizer PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(SynchronizeRU PRIVATE -Wall -Wextra -Wpedantic)
 endif()

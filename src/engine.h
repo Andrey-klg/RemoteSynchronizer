@@ -62,6 +62,7 @@ signals:
     void progress(qint64 bytes, int completed, int total);
     void deletionsRequired(const QStringList &paths);
     void changed(const QString &message);
+    void syncReadyChanged(bool ready);
 
 private:
     void bind();
@@ -80,6 +81,8 @@ private:
     void updateInventory();
     void watchPaths(const Sync::Shares &shares);
     void updateServerInventory();
+    void invalidateComparison();
+    void updateSyncReadiness();
 
 private:
     QTcpServer *server_ = nullptr;
@@ -87,6 +90,7 @@ private:
     Peer *owner_ = nullptr;
     Sync::Shares exports_;
     Sync::Manifest serverManifest_;
+    Sync::Manifest serverDisplayBaseline_;
     QString serverPassword_;
     QString serverId_;
 
@@ -103,6 +107,9 @@ private:
     bool awaitingConfirmation_ = false;
     bool refreshPending_ = false;
     bool finishing_ = false;
+    bool comparisonReady_ = false;
+    bool hasChanges_ = false;
+    bool syncReady_ = false;
 
     QString password_;
     QString destination_;

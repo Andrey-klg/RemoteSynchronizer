@@ -1,6 +1,6 @@
 QT += core gui widgets network
 CONFIG += c++17
-TARGET = MyDataSychronizer
+TARGET = SynchronizeRU
 TEMPLATE = app
 DEFINES += QT_DEPRECATED_WARNINGS
 win32-g++:QMAKE_CXXFLAGS += -finput-charset=UTF-8 -fexec-charset=UTF-8

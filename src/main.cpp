@@ -22,11 +22,11 @@ int main(int argc, char **argv) {
     }
     const QString stateDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     app->setProperty("syncStateDirectory", stateDirectory);
-    QCoreApplication::setApplicationName("RemoteSychronizer");
-    if (!headless) { QApplication::setApplicationDisplayName("RemoteSychronizer"); }
+    QCoreApplication::setApplicationName("SynchronizeRU");
+    if (!headless) { QApplication::setApplicationDisplayName("SynchronizeRU"); }
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("RemoteSychronizer — двусторонняя синхронизация файлов / Qt 5.15.2");
+    parser.setApplicationDescription("SynchronizeRU — двусторонняя синхронизация файлов / Qt 5.15.2");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions({{"headless-server", "Сервер без графического интерфейса."},
@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
                        {"port", "TCP-порт.", "port", "45454"},
                        {"share", "Общий файл или каталог; можно повторять.", "path"},
                        {"destination", "Каталог клиента.", "path"},
-                       {"password", "Пароль (предпочтительно DATASYNC_PASSWORD).", "password"},
+                       {"password", "Пароль (предпочтительно QTSYNC_PASSWORD).", "password"},
                        {"id", "Постоянный идентификатор сервера.", "id"},
                        {"delete-policy", "Удаления в CLI: ask, cancel, continue. По умолчанию ask.", "policy", "ask"},
                        {"screenshot", "Сохранить снимок интерфейса и завершить (для проверки оформления).", "png"}});
@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
         if (!ok || port < (parser.isSet("headless-server") ? 0 : 1) || port > 65535) { return 1; }
         const QString policy = parser.value("delete-policy");
         if (policy != "ask" && policy != "cancel" && policy != "continue") { return 1; }
-        QString pwd = parser.isSet("password") ? parser.value("password") : qEnvironmentVariable("DATASYNC_PASSWORD");
+        QString pwd = parser.isSet("password") ? parser.value("password") : qEnvironmentVariable("QTSYNC_PASSWORD");
         Engine engine;
         bool requested = false, cancelled = false;
         QObject::connect(&engine, &Engine::log, [](const QString &s) {
@@ -115,14 +115,14 @@ int main(int argc, char **argv) {
         QDialog d;
         d.setWindowFlags(Qt::Window | Qt::WindowTitleHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
         d.setWindowIcon(gui.windowIcon());
-        d.setWindowTitle("Добро пожаловать в RemoteSychronizer");
+        d.setWindowTitle("Добро пожаловать в SynchronizeRU");
         d.setMinimumWidth(580);
         QVBoxLayout layout(&d);
         layout.setContentsMargins(32, 30, 32, 30);
         layout.setSpacing(18);
         QLabel logo;
         logo.setPixmap(gui.windowIcon().pixmap(40, 40));
-        QLabel brand("RemoteSychronizer");
+        QLabel brand("SynchronizeRU");
         brand.setObjectName("brand");
         QHBoxLayout *brandLayout = new QHBoxLayout;
         brandLayout->setSpacing(12);
